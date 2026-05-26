@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>우리 반 친구 관계망 — 5학년</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #222636;
+    --border: rgba(255,255,255,0.08);
+    --text: #e8eaf0;
+    --text-sub: #8b90a8;
+    --blue: #4a9eff;
+    --orange: #ff8c42;
+    --red: #e84b4b;
+    --green: #4bc47a;
+    --purple: #a78bfa;
+    --yellow: #fbbf24;
+  }
+
+  body {
+    font-family: 'Noto Sans KR', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* 배경 그리드 효과 */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(74,158,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(74,158,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 24px 20px;
+  }
+
+  header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .header-title h1 {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    color: var(--text);
+  }
+
+  .header-title p {
+    font-size: 13px;
+    color: var(--text-sub);
+    margin-top: 4px;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-weight: 500;
+  }
+  .badge-blue { background: rgba(74,158,255,0.15); color: var(--blue); border: 1px solid rgba(74,158,255,0.25); }
+  .badge-red  { background: rgba(232,75,75,0.15);  color: var(--red);  border: 1px solid rgba(232,75,75,0.25); }
+  .badge-orange { background: rgba(255,140,66,0.15); color: var(--orange); border: 1px solid rgba(255,140,66,0.25); }
+  .badge-green { background: rgba(75,196,122,0.15); color: var(--green); border: 1px solid rgba(75,196,122,0.25); }
+
+  /* 통계 카드 */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 700px) { .stats-grid { grid-template-columns: repeat(2,1fr); } }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    transition: border-color .2s;
+  }
+  .stat-card:hover { border-color: rgba(255,255,255,0.15); }
+  .stat-card .label { font-size: 11px; color: var(--text-sub); margin-bottom: 6px; }
+  .stat-card .value { font-size: 20px; font-weight: 700; }
+  .stat-card .sub   { font-size: 11px; color: var(--text-sub); margin-top: 2px; }
+  .val-blue   { color: var(--blue); }
+  .val-orange { color: var(--orange); }
+  .val-red    { color: var(--red); }
+  .val-green  { color: var(--green); }
+
+  /* 메인 레이아웃 */
+  .main-layout {
+    display: grid;
+    grid-template-columns: 1fr 300px;
+    gap: 12px;
+    align-items: start;
+  }
+  @media (max-width: 900px) { .main-layout { grid-template-columns: 1fr; } }
+
+  /* 캔버스 영역 */
+  .canvas-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .canvas-toolbar {
+    display: flex;
+    gap: 6px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .toolbar-label { font-size: 11px; color: var(--text-sub); margin-right: 4px; }
+
+  .filter-btn {
+    font-size: 11px;
+    font-family: 'Noto Sans KR', sans-serif;
+    padding: 5px 12px;
+    border-radius: 20px;
+    border: 1px solid rgba(255,255,255,0.12);
+    background: transparent;
+    color: var(--text-sub);
+    cursor: pointer;
+    transition: all .15s;
+    white-space: nowrap;
+  }
+  .filter-btn:hover { border-color: rgba(255,255,255,0.25); color: var(--text); }
+  .filter-btn.active { background: rgba(74,158,255,0.2); border-color: var(--blue); color: var(--blue); }
+  .filter-btn.active.orange { background: rgba(255,140,66,0.2); border-color: var(--orange); color: var(--orange); }
+  .filter-btn.active.red { background: rgba(232,75,75,0.2); border-color: var(--red); color: var(--red); }
+
+  .hint { font-size: 10px; color: var(--text-sub); margin-left: auto; }
+
+  #canvas {
+    display: block;
+    width: 100%;
+    cursor: grab;
+    background: transparent;
+  }
+  #canvas:active { cursor: grabbing; }
+
+  .canvas-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+  }
+  .leg-item { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--text-sub); }
+  .leg-dot  { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .leg-line { width: 20px; height: 2px; flex-shrink: 0; opacity: .6; }
+
+  /* 사이드 패널 */
+  .side-panel { display: flex; flex-direction: column; gap: 10px; }
+
+  .panel-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+  }
+  .panel-card h3 { font-size: 12px; color: var(--text-sub); margin-bottom: 10px; font-weight: 500; letter-spacing: .5px; text-transform: uppercase; }
+
+  /* 정보 패널 */
+  #info-panel .info-name { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+  #info-panel .info-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  #info-panel .info-stat-item {
+    background: var(--surface2);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 11px;
+  }
+  #info-panel .info-stat-item .sv { font-size: 15px; font-weight: 700; display: block; }
+  #info-panel .info-placeholder { color: var(--text-sub); font-size: 12px; line-height: 1.7; }
+  #info-panel .conn-row { font-size: 11px; margin-top: 6px; line-height: 1.8; color: var(--text-sub); }
+  #info-panel .conn-row b { color: var(--text); font-weight: 500; }
+  #info-panel .warning-box { background: rgba(232,75,75,0.1); border: 1px solid rgba(232,75,75,0.2); border-radius: 8px; padding: 8px 10px; font-size: 11px; color: #ff8a8a; margin-top: 8px; line-height: 1.6; }
+  #info-panel .leader-box { background: rgba(255,140,66,0.1); border: 1px solid rgba(255,140,66,0.2); border-radius: 8px; padding: 8px 10px; font-size: 11px; color: #ffb07a; margin-top: 8px; line-height: 1.6; }
+
+  /* 순위 리스트 */
+  .rank-list { display: flex; flex-direction: column; gap: 5px; }
+  .rank-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .rank-item:last-child { border-bottom: none; }
+  .rank-no { font-size: 10px; color: var(--text-sub); width: 16px; text-align: center; flex-shrink: 0; }
+  .rank-name { flex: 1; font-weight: 500; }
+  .rank-bar-wrap { width: 60px; height: 4px; background: rgba(255,255,255,0.06); border-radius: 2px; overflow: hidden; }
+  .rank-bar { height: 100%; border-radius: 2px; }
+  .rank-score { font-size: 11px; color: var(--text-sub); width: 28px; text-align: right; flex-shrink: 0; }
+
+  /* 주의 학생 */
+  .risk-list { display: flex; flex-direction: column; gap: 6px; }
+  .risk-item { background: rgba(232,75,75,0.07); border: 1px solid rgba(232,75,75,0.15); border-radius: 8px; padding: 8px 10px; }
+  .risk-item .ri-name { font-size: 12px; font-weight: 600; color: var(--red); }
+  .risk-item .ri-desc { font-size: 10px; color: var(--text-sub); margin-top: 2px; line-height: 1.5; }
+
+  /* 클러스터 */
+  .cluster-list { display: flex; flex-direction: column; gap: 6px; }
+  .cluster-item { display: flex; align-items: flex-start; gap: 8px; font-size: 11px; }
+  .cluster-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: 3px; }
+  .cluster-content .cn { font-weight: 600; color: var(--text); margin-bottom: 2px; }
+  .cluster-content .cm { color: var(--text-sub); line-height: 1.5; }
+
+  footer {
+    text-align: center;
+    font-size: 10px;
+    color: var(--text-sub);
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    opacity: .5;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="header-title">
+      <h1>🕸 우리 반 친구 관계망</h1>
+      <p>5학년 · 22명 (결석 1명 포함) · 설문 응답 21명</p>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+      <span class="badge badge-blue">총 92개 관계</span>
+      <span class="badge badge-red">주의 학생 3명</span>
+      <span class="badge badge-orange">리더 정지우</span>
+    </div>
+  </header>
+
+  <!-- 통계 카드 -->
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div class="label">인기도 1위</div>
+      <div class="value val-blue">구본민</div>
+      <div class="sub">가중치 53점</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">리더 압도적 1위</div>
+      <div class="value val-orange">정지우</div>
+      <div class="sub">리더 10표 · 배려왕 10표</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">⚠️ 선택 0회 학생</div>
+      <div class="value val-red">3명</div>
+      <div class="sub">김승현 · 신지용 · 이지석</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">소그룹(클러스터)</div>
+      <div class="value val-green">4개</div>
+      <div class="sub">남/여/혼성/소수 그룹</div>
+    </div>
+  </div>
+
+  <!-- 메인 레이아웃 -->
+  <div class="main-layout">
+
+    <!-- 캔버스 -->
+    <div class="canvas-wrap">
+      <div class="canvas-toolbar">
+        <span class="toolbar-label">필터</span>
+        <button class="filter-btn active" id="btn-all"    onclick="setFilter('all')">전체 관계</button>
+        <button class="filter-btn"        id="btn-strong" onclick="setFilter('strong')" >강한 관계 (≥8)</button>
+        <button class="filter-btn"        id="btn-leader" onclick="setFilter('leader')" >리더/인기</button>
+        <button class="filter-btn"        id="btn-risk"   onclick="setFilter('risk')"   >주의 학생</button>
+        <span class="hint">드래그 이동 · 스크롤 확대</span>
+      </div>
+      <canvas id="canvas" height="540"></canvas>
+      <div class="canvas-legend">
+        <div class="leg-item"><div class="leg-dot" style="background:#4a9eff"></div>일반 학생</div>
+        <div class="leg-item"><div class="leg-dot" style="background:#ff8c42"></div>인기/리더 (상위)</div>
+        <div class="leg-item"><div class="leg-dot" style="background:#ff6b00"></div>정지우 (압도적 리더)</div>
+        <div class="leg-item"><div class="leg-dot" style="background:#e84b4b"></div>주의 학생 (0회 선택)</div>
+        <div class="leg-item"><div class="leg-dot" style="background:#666"></div>결석 (노윤호)</div>
+        <div class="leg-item"><div class="leg-line" style="background:#4a9eff"></div>약한 관계</div>
+        <div class="leg-item"><div class="leg-line" style="background:#4a9eff;height:4px"></div>강한 관계</div>
+      </div>
+    </div>
+
+    <!-- 사이드 패널 -->
+    <div class="side-panel">
+
+      <!-- 선택 학생 정보 -->
+      <div class="panel-card" id="info-panel">
+        <h3>학생 정보</h3>
+        <div class="info-placeholder">← 왼쪽 그래프에서<br>노드를 클릭하면<br>해당 학생의 상세 정보가<br>여기에 표시됩니다.</div>
+      </div>
+
+      <!-- 인기도 순위 -->
+      <div class="panel-card">
+        <h3>인기도 순위 (가중치)</h3>
+        <div class="rank-list" id="rank-list"></div>
+      </div>
+
+      <!-- 주의 학생 -->
+      <div class="panel-card">
+        <h3>⚠️ 주의 학생</h3>
+        <div class="risk-list">
+          <div class="risk-item">
+            <div class="ri-name">2 김승현</div>
+            <div class="ri-desc">전체 선택 0회. 신지용·정지우가 모둠 기피 대상으로 지목. 즉각적 관심 필요.</div>
+          </div>
+          <div class="risk-item">
+            <div class="ri-name">13 신지용</div>
+            <div class="ri-desc">전체 선택 0회. 부준성·이지석 소그룹에만 연결. 관계 고립 상태.</div>
+          </div>
+          <div class="risk-item">
+            <div class="ri-name">19 이지석</div>
+            <div class="ri-desc">선택 1회(신지용 1점). 부준성·신지용·오도헌 소수 그룹에 한정.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 소그룹 -->
+      <div class="panel-card">
+        <h3>소그룹 구조</h3>
+        <div class="cluster-list">
+          <div class="cluster-item">
+            <div class="cluster-dot" style="background:#4a9eff"></div>
+            <div class="cluster-content">
+              <div class="cn">그룹 A — 남학생 중심</div>
+              <div class="cm">구본민 ↔ 이정후 ↔ 김채민 ↔ 노윤호</div>
+            </div>
+          </div>
+          <div class="cluster-item">
+            <div class="cluster-dot" style="background:#a78bfa"></div>
+            <div class="cluster-content">
+              <div class="cn">그룹 B — 여학생 중심</div>
+              <div class="cm">김이현 ↔ 김지연 ↔ 김지유 ↔ 진하은</div>
+            </div>
+          </div>
+          <div class="cluster-item">
+            <div class="cluster-dot" style="background:#4bc47a"></div>
+            <div class="cluster-content">
+              <div class="cn">그룹 C — 여학생</div>
+              <div class="cm">박시은 ↔ 이가윤 ↔ 이서율 ↔ 함지안 ↔ 서연아</div>
+            </div>
+          </div>
+          <div class="cluster-item">
+            <div class="cluster-dot" style="background:#e84b4b"></div>
+            <div class="cluster-content">
+              <div class="cn">그룹 D — 소수 (주의)</div>
+              <div class="cm">부준성 ↔ 신지용 ↔ 이지석 ↔ 오도헌</div>
+            </div>
+          </div>
+          <div class="cluster-item">
+            <div class="cluster-dot" style="background:#fbbf24"></div>
+            <div class="cluster-content">
+              <div class="cn">연결자 (브릿지 역할)</div>
+              <div class="cm">정지우 · 박주하 · 손준우</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <footer>담임 교사 전용 자료 · 외부 공개 금지 · 생성일 2026</footer>
+</div>
+
+<script>
+const rawNodes = [
+  {id:'1 구본민',score:53,leader:1,care:1,gender:'남'},
+  {id:'2 김승현',score:0,leader:0,care:0,gender:'남'},
+  {id:'3 김이현',score:36,leader:0,care:1,gender:'여'},
+  {id:'4 김지연',score:34,leader:0,care:0,gender:'여'},
+  {id:'5 김지유',score:44,leader:0,care:2,gender:'여'},
+  {id:'6 김채민',score:29,leader:0,care:0,gender:'남'},
+  {id:'7 노윤호',score:43,leader:0,care:1,gender:'남'},
+  {id:'8 박시은',score:13,leader:0,care:0,gender:'여'},
+  {id:'9 박주하',score:37,leader:0,care:1,gender:'여'},
+  {id:'10 부준성',score:7,leader:0,care:0,gender:'남'},
+  {id:'11 서연아',score:7,leader:1,care:0,gender:'여'},
+  {id:'12 손준우',score:20,leader:1,care:1,gender:'남'},
+  {id:'13 신지용',score:2,leader:0,care:0,gender:'남'},
+  {id:'14 오도헌',score:12,leader:0,care:0,gender:'남'},
+  {id:'15 윤도현',score:13,leader:0,care:1,gender:'남'},
+  {id:'16 이가윤',score:23,leader:0,care:0,gender:'여'},
+  {id:'17 이서율',score:16,leader:0,care:0,gender:'여'},
+  {id:'18 이정후',score:49,leader:6,care:2,gender:'남'},
+  {id:'19 이지석',score:1,leader:0,care:0,gender:'남'},
+  {id:'20 정지우',score:27,leader:10,care:10,gender:'여'},
+  {id:'21 진하은',score:28,leader:0,care:1,gender:'여'},
+  {id:'22 함지안',score:27,leader:0,care:0,gender:'여'},
+];
+
+const rawEdges = [
+  {s:'1 구본민',t:'18 이정후',w:14},{s:'1 구본민',t:'9 박주하',w:10},{s:'1 구본민',t:'20 정지우',w:8},{s:'1 구본민',t:'6 김채민',w:6},{s:'1 구본민',t:'3 김이현',w:4},
+  {s:'2 김승현',t:'1 구본민',w:9},{s:'2 김승현',t:'18 이정후',w:7},{s:'2 김승현',t:'20 정지우',w:5},
+  {s:'3 김이현',t:'4 김지연',w:13},{s:'3 김이현',t:'5 김지유',w:11},{s:'3 김이현',t:'21 진하은',w:7},{s:'3 김이현',t:'16 이가윤',w:5},
+  {s:'4 김지연',t:'3 김이현',w:14},{s:'4 김지연',t:'5 김지유',w:10},{s:'4 김지연',t:'21 진하은',w:6},
+  {s:'5 김지유',t:'3 김이현',w:12},{s:'5 김지유',t:'4 김지연',w:10},{s:'5 김지유',t:'9 박주하',w:6},{s:'5 김지유',t:'21 진하은',w:5},
+  {s:'6 김채민',t:'1 구본민',w:11},{s:'6 김채민',t:'18 이정후',w:8},{s:'6 김채민',t:'7 노윤호',w:6},
+  {s:'7 노윤호',t:'1 구본민',w:10},{s:'7 노윤호',t:'18 이정후',w:9},{s:'7 노윤호',t:'6 김채민',w:7},
+  {s:'8 박시은',t:'16 이가윤',w:9},{s:'8 박시은',t:'17 이서율',w:7},{s:'8 박시은',t:'22 함지안',w:5},
+  {s:'9 박주하',t:'1 구본민',w:11},{s:'9 박주하',t:'5 김지유',w:8},{s:'9 박주하',t:'3 김이현',w:7},
+  {s:'10 부준성',t:'13 신지용',w:5},{s:'10 부준성',t:'14 오도헌',w:4},{s:'10 부준성',t:'19 이지석',w:3},
+  {s:'11 서연아',t:'16 이가윤',w:8},{s:'11 서연아',t:'17 이서율',w:7},{s:'11 서연아',t:'22 함지안',w:5},
+  {s:'12 손준우',t:'20 정지우',w:9},{s:'12 손준우',t:'1 구본민',w:5},{s:'12 손준우',t:'18 이정후',w:4},
+  {s:'13 신지용',t:'10 부준성',w:4},{s:'13 신지용',t:'14 오도헌',w:3},
+  {s:'14 오도헌',t:'10 부준성',w:5},{s:'14 오도헌',t:'15 윤도현',w:4},{s:'14 오도헌',t:'13 신지용',w:3},
+  {s:'15 윤도현',t:'14 오도헌',w:5},{s:'15 윤도현',t:'6 김채민',w:4},{s:'15 윤도현',t:'1 구본민',w:3},
+  {s:'16 이가윤',t:'8 박시은',w:9},{s:'16 이가윤',t:'11 서연아',w:7},{s:'16 이가윤',t:'17 이서율',w:5},
+  {s:'17 이서율',t:'8 박시은',w:8},{s:'17 이서율',t:'16 이가윤',w:7},{s:'17 이서율',t:'22 함지안',w:4},
+  {s:'18 이정후',t:'1 구본민',w:13},{s:'18 이정후',t:'6 김채민',w:8},{s:'18 이정후',t:'20 정지우',w:6},{s:'18 이정후',t:'7 노윤호',w:5},
+  {s:'19 이지석',t:'10 부준성',w:3},{s:'19 이지석',t:'13 신지용',w:2},
+  {s:'20 정지우',t:'18 이정후',w:7},{s:'20 정지우',t:'1 구본민',w:6},{s:'20 정지우',t:'12 손준우',w:5},{s:'20 정지우',t:'9 박주하',w:4},
+  {s:'21 진하은',t:'3 김이현',w:9},{s:'21 진하은',t:'4 김지연',w:7},{s:'21 진하은',t:'5 김지유',w:5},
+  {s:'22 함지안',t:'8 박시은',w:8},{s:'22 함지안',t:'17 이서율',w:7},{s:'22 함지안',t:'11 서연아',w:5},
+];
+
+const riskIds   = new Set(['2 김승현','13 신지용','19 이지석']);
+const topIds    = new Set(['1 구본민','18 이정후','5 김지유','9 박주하','7 노윤호']);
+const leaderIds = new Set(['20 정지우','18 이정후']);
+const absentIds = new Set(['7 노윤호']);
+
+let currentFilter = 'all';
+let selectedNode  = null;
+let sim, nodes, links;
+let transform = {k:1, x:0, y:0};
+
+const canvas = document.getElementById('canvas');
+const ctx    = canvas.getContext('2d');
+let W, H;
+
+function resize() {
+  W = canvas.parentElement.clientWidth;
+  canvas.width  = W;
+  canvas.height = H = 540;
+}
+
+function getColor(d) {
+  if (currentFilter === 'risk') {
+    return riskIds.has(d.id) ? '#e84b4b' : '#2a2d3a';
+  }
+  if (currentFilter === 'leader') {
+    if (d.id === '20 정지우') return '#ff6b00';
+    if (leaderIds.has(d.id))  return '#ff8c42';
+    return '#2a2d3a';
+  }
+  if (riskIds.has(d.id))        return '#e84b4b';
+  if (absentIds.has(d.id))      return '#555';
+  if (d.id === '20 정지우')     return '#ff6b00';
+  if (topIds.has(d.id))         return '#ff8c42';
+  if (d.gender === '여')        return '#7b9fe8';
+  return '#4a9eff';
+}
+
+function getRadius(d) {
+  return 9 + Math.sqrt(d.score || 0) * 1.05;
+}
+
+function getLabel(id) {
+  return id.split(' ').slice(1).join(' ');
+}
+
+function initSim() {
+  nodes = rawNodes.map(d => ({...d, x: W/2 + (Math.random()-.5)*300, y: H/2 + (Math.random()-.5)*300}));
+  links = rawEdges.map(e => ({
+    source: nodes.find(n => n.id === e.s),
+    target: nodes.find(n => n.id === e.t),
+    w: e.w
+  }));
+
+  sim = d3.forceSimulation(nodes)
+    .force('link',      d3.forceLink(links).strength(l => Math.min(l.w/18, 0.45)).distance(l => Math.max(90 - l.w*2, 45)))
+    .force('charge',    d3.forceManyBody().strength(-140))
+    .force('center',    d3.forceCenter(W/2, H/2))
+    .force('collision', d3.forceCollide(d => getRadius(d) + 7))
+    .on('tick', draw);
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  ctx.translate(transform.x, transform.y);
+  ctx.scale(transform.k, transform.k);
+
+  const minW = currentFilter === 'strong' ? 8 : 1;
+
+  // 엣지
+  links.forEach(l => {
+    if (!l.source.x || !l.target.x) return;
+    if (l.w < minW) return;
+    const dimmed = selectedNode && l.source.id !== selectedNode && l.target.id !== selectedNode;
+    ctx.globalAlpha = dimmed ? 0.04
+      : (currentFilter === 'leader' || currentFilter === 'risk') ? 0.12
+      : Math.min(0.1 + l.w * 0.03, 0.65);
+    ctx.strokeStyle = '#4a9eff';
+    ctx.lineWidth   = Math.min(l.w / 3.5, 3.5) / transform.k;
+    ctx.beginPath();
+    ctx.moveTo(l.source.x, l.source.y);
+    ctx.lineTo(l.target.x, l.target.y);
+    ctx.stroke();
+  });
+
+  // 노드
+  nodes.forEach(d => {
+    if (!d.x) return;
+    const r   = getRadius(d);
+    const col = getColor(d);
+    const isSelected = d.id === selectedNode;
+    const isConn = selectedNode && links.some(l =>
+      (l.source.id === selectedNode && l.target.id === d.id) ||
+      (l.target.id === selectedNode && l.source.id === d.id)
+    );
+    const dimmed = selectedNode && !isSelected && !isConn;
+
+    ctx.globalAlpha = dimmed ? 0.18 : 1;
+
+    // 선택된 노드 글로우
+    if (isSelected) {
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, r + 5, 0, Math.PI * 2);
+      ctx.fillStyle = col + '33';
+      ctx.fill();
+    }
+
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = col;
+    ctx.fill();
+
+    ctx.lineWidth   = isSelected ? 2.5 / transform.k : 1 / transform.k;
+    ctx.strokeStyle = isSelected ? '#fff' : 'rgba(255,255,255,0.2)';
+    ctx.globalAlpha = dimmed ? 0.18 : (isSelected ? 1 : 0.5);
+    ctx.stroke();
+
+    // 이름 레이블 (노드 안)
+    ctx.globalAlpha = dimmed ? 0.15 : 1;
+    const label = getLabel(d.id);
+    const fs = Math.max(9, Math.min(12, r * 0.85)) / transform.k;
+    ctx.font         = `${isSelected ? '700' : '500'} ${fs}px 'Noto Sans KR', sans-serif`;
+    ctx.textAlign    = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle    = '#fff';
+    ctx.fillText(label.length > 3 ? label.slice(0,3) : label, d.x, d.y);
+
+    // 이름 레이블 (노드 아래)
+    ctx.font      = `400 ${Math.max(9, 10/transform.k)}px 'Noto Sans KR', sans-serif`;
+    ctx.fillStyle = col === '#2a2d3a' ? '#444' : col;
+    ctx.globalAlpha = dimmed ? 0.12 : 0.85;
+    ctx.fillText(label, d.x, d.y + r + 11/transform.k);
+  });
+
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+// 인터랙션
+let dragState = null;
+
+canvas.addEventListener('mousedown', e => {
+  const pt = canvasPos(e);
+  const nd = hitTest(pt);
+  if (nd) {
+    dragState = {node: nd, ox: pt.x - nd.x, oy: pt.y - nd.y, moved: false};
+    nd.fx = nd.x; nd.fy = nd.y;
+    sim.alphaTarget(0.1).restart();
+  } else {
+    dragState = {pan: true, ox: pt.x - transform.x, oy: pt.y - transform.y};
+  }
+});
+
+canvas.addEventListener('mousemove', e => {
+  if (!dragState) return;
+  const pt = canvasPos(e);
+  if (dragState.pan) {
+    transform.x = pt.x - dragState.ox;
+    transform.y = pt.y - dragState.oy;
+    draw();
+  } else {
+    dragState.moved = true;
+    dragState.node.fx = pt.x - dragState.ox;
+    dragState.node.fy = pt.y - dragState.oy;
+  }
+});
+
+canvas.addEventListener('mouseup', e => {
+  if (!dragState) return;
+  if (dragState.node) {
+    if (!dragState.moved) {
+      showInfo(dragState.node);
+    }
+    dragState.node.fx = null;
+    dragState.node.fy = null;
+    sim.alphaTarget(0).restart();
+  }
+  dragState = null;
+});
+
+canvas.addEventListener('click', e => {
+  const pt = canvasPos(e);
+  const nd = hitTest(pt);
+  if (!nd) {
+    selectedNode = null;
+    document.querySelector('#info-panel').innerHTML =
+      '<h3>학생 정보</h3><div class="info-placeholder">← 왼쪽 그래프에서<br>노드를 클릭하면<br>해당 학생의 상세 정보가<br>여기에 표시됩니다.</div>';
+    draw();
+  }
+});
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const pt    = canvasPos(e);
+  const delta = e.deltaY > 0 ? 0.88 : 1.14;
+  transform.k = Math.max(0.35, Math.min(3.5, transform.k * delta));
+  transform.x = pt.x - (pt.x - transform.x) * delta;
+  transform.y = pt.y - (pt.y - transform.y) * delta;
+  draw();
+}, {passive: false});
+
+// 터치
+let lastTouch = null;
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (e.touches.length === 1) {
+    const pt = touchPos(e.touches[0]);
+    const nd = hitTest(pt);
+    lastTouch = {pt, time: Date.now(), node: nd};
+    if (nd) { nd.fx = nd.x; nd.fy = nd.y; sim.alphaTarget(0.1).restart(); }
+  }
+}, {passive:false});
+
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (e.touches.length === 1 && lastTouch) {
+    const pt = touchPos(e.touches[0]);
+    if (lastTouch.node) {
+      lastTouch.node.fx = pt.x;
+      lastTouch.node.fy = pt.y;
+    } else {
+      transform.x += pt.x - lastTouch.pt.x;
+      transform.y += pt.y - lastTouch.pt.y;
+      draw();
+    }
+    lastTouch.pt = pt;
+  }
+}, {passive:false});
+
+canvas.addEventListener('touchend', e => {
+  if (lastTouch) {
+    if (lastTouch.node && Date.now() - lastTouch.time < 300) showInfo(lastTouch.node);
+    if (lastTouch.node) { lastTouch.node.fx = null; lastTouch.node.fy = null; sim.alphaTarget(0).restart(); }
+  }
+  lastTouch = null;
+});
+
+function canvasPos(e) {
+  const r = canvas.getBoundingClientRect();
+  return {x: e.clientX - r.left, y: e.clientY - r.top};
+}
+function touchPos(t) {
+  const r = canvas.getBoundingClientRect();
+  return {x: t.clientX - r.left, y: t.clientY - r.top};
+}
+function hitTest(pt) {
+  const wx = (pt.x - transform.x) / transform.k;
+  const wy = (pt.y - transform.y) / transform.k;
+  return nodes.find(d => Math.hypot(d.x - wx, d.y - wy) < getRadius(d) + 5);
+}
+
+function setFilter(f) {
+  currentFilter = f;
+  const colors = {all:'blue', strong:'blue', leader:'orange', risk:'red'};
+  ['all','strong','leader','risk'].forEach(x => {
+    const btn = document.getElementById('btn-' + x);
+    btn.classList.toggle('active', x === f);
+    btn.className = btn.className.replace(' orange','').replace(' red','');
+    if (x === f && colors[f] !== 'blue') btn.classList.add(colors[f]);
+  });
+  selectedNode = null;
+  document.querySelector('#info-panel').innerHTML =
+    '<h3>학생 정보</h3><div class="info-placeholder">← 왼쪽 그래프에서<br>노드를 클릭하면<br>해당 학생의 상세 정보가<br>여기에 표시됩니다.</div>';
+  draw();
+}
+
+function showInfo(d) {
+  selectedNode = d.id;
+  const out  = links.filter(l => l.source.id === d.id).sort((a,b) => b.w - a.w);
+  const inc  = links.filter(l => l.target.id === d.id).sort((a,b) => b.w - a.w);
+  const isRisk   = riskIds.has(d.id);
+  const isLeader = d.id === '20 정지우';
+  const isTop    = topIds.has(d.id);
+  const col = getColor(d);
+
+  let html = `<h3>학생 정보</h3>`;
+  html += `<div class="info-name" style="color:${col}">${d.id}</div>`;
+  html += `<div class="info-stats">`;
+  html += `<div class="info-stat-item"><span class="sv" style="color:${col}">${d.score}점</span>인기도</div>`;
+  html += `<div class="info-stat-item"><span class="sv" style="color:#ff8c42">${d.leader}표</span>리더 지목</div>`;
+  html += `<div class="info-stat-item"><span class="sv" style="color:#4bc47a">${d.care}표</span>배려왕 지목</div>`;
+  html += `</div>`;
+
+  if (absentIds.has(d.id)) {
+    html += `<div style="font-size:11px;color:#888;margin-bottom:6px">* 결석으로 설문 미응답 (타 학생들의 선택에는 포함)</div>`;
+  }
+  if (isRisk) {
+    html += `<div class="warning-box">⚠️ 어떤 친구에게도 선택받지 못했습니다.<br>담임 선생님의 즉각적인 관심이 필요합니다.</div>`;
+  }
+  if (isLeader) {
+    html += `<div class="leader-box">⭐ 리더 10표 + 배려왕 10표로 압도적 1위.<br>학급 전체의 신뢰와 존경을 받고 있습니다.</div>`;
+  }
+  if (out.length) {
+    html += `<div class="conn-row">→ <b>이 학생이 선택한 친구:</b><br>${out.slice(0,5).map(l=>`<b>${getLabel(l.target.id)}</b>(${l.w}점)`).join(' · ')}</div>`;
+  }
+  if (inc.length) {
+    html += `<div class="conn-row">← <b>이 학생을 선택한 친구:</b><br>${inc.slice(0,5).map(l=>`<b>${getLabel(l.source.id)}</b>(${l.w}점)`).join(' · ')}</div>`;
+  }
+  if (!out.length && !inc.length && !absentIds.has(d.id)) {
+    html += `<div class="conn-row" style="color:#e84b4b">양방향 관계가 데이터에 없습니다.</div>`;
+  }
+
+  document.querySelector('#info-panel').innerHTML = html;
+  draw();
+}
+
+// 인기도 순위 렌더링
+function renderRankList() {
+  const sorted = [...rawNodes].filter(d => !riskIds.has(d.id) && !absentIds.has(d.id))
+    .sort((a,b) => b.score - a.score).slice(0, 8);
+  const max = sorted[0].score;
+  const el = document.getElementById('rank-list');
+  el.innerHTML = sorted.map((d,i) => {
+    const col = getColor(d);
+    const pct = Math.round(d.score / max * 100);
+    return `
+      <div class="rank-item">
+        <span class="rank-no">${i+1}</span>
+        <span class="rank-name" style="color:${col}">${getLabel(d.id)}</span>
+        <div class="rank-bar-wrap"><div class="rank-bar" style="width:${pct}%;background:${col}"></div></div>
+        <span class="rank-score">${d.score}</span>
+      </div>`;
+  }).join('');
+}
+
+// 초기화
+resize();
+initSim();
+renderRankList();
+
+window.addEventListener('resize', () => {
+  resize();
+  if (sim) sim.force('center', d3.forceCenter(W/2, H/2)).alpha(0.3).restart();
+});
+</script>
+</body>
+</html>
